@@ -22,9 +22,12 @@ export interface HealthReport {
   downstreams: HealthDownstream[];
 }
 
-/** Entry type as `stdio` or `http` (streamable-http counts as http). */
+/** Entry type as `stdio` or `http` (explicit type field wins; else inferred from shape). */
 function entryType(conn: DownstreamConnection): "stdio" | "http" {
-  return conn.entry.type === "stdio" ? "stdio" : "http";
+  const t = conn.entry.type;
+  if (t === "http" || t === "streamable-http") return "http";
+  if (t === "stdio") return "stdio";
+  return "url" in conn.entry ? "http" : "stdio";
 }
 
 export function buildHealth(parts: {
