@@ -1,0 +1,22 @@
+{
+  "port": 8950,
+  "host": "127.0.0.1",
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/me/projects"]
+    },
+    "docs": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" },
+      "timeout": 30
+    },
+    "python-tools": {
+      "command": "uv",
+      "args": ["run", "mcp-server"],
+      "cwd": "C:/work/py-tools",
+      "env": { "PYTOOLS_LOG": "info" },
+      "enabled": true
+    }
+  }
+}

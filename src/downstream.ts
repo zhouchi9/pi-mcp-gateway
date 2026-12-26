@@ -37,12 +37,12 @@ export function defaultTransportFactory(entry: DownstreamEntry): Transport {
 
 export class DownstreamConnection {
   readonly name: string;
+  readonly entry: DownstreamEntry;
   status: DownstreamStatus = "connecting";
   lastError?: string;
   onToolsChanged?: () => void;
   onStatus?: (status: DownstreamStatus, err?: string) => void;
 
-  private readonly entry: DownstreamEntry;
   private readonly transportFactory: TransportFactory;
   private client?: Client;
   private toolsCache: Tool[] = [];
