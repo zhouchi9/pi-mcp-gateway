@@ -61,7 +61,18 @@ function parsePort(value: string): number | undefined {
 
 async function run(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const pre = resolveSettings(argv, env);
-  const loaded = loadConfig(pre.configPath);
+  let loaded: GatewayConfig;
+  try {
+    loaded = loadConfig(pre.configPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
+      throw new Error(
+        `config file not found: ${pre.configPath} — copy gateway.example.json to gateway.json to get started`,
+      );
+    }
+    throw err;
+  }
   const settings = resolveSettings(
     argv,
     env,
