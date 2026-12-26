@@ -1,0 +1,31 @@
+{
+  "name": "pi-mcp-gateway",
+  "version": "0.1.0",
+  "description": "Local MCP gateway: aggregate multiple downstream MCP servers behind one streamable-HTTP endpoint",
+  "type": "module",
+  "bin": {
+    "pi-mcp-gateway": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
