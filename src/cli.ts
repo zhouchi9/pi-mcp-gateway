@@ -79,7 +79,11 @@ async function run(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
 
   let stopping = false;
   const shutdown = (signal: string) => {
-    if (stopping) return;
+    if (stopping) {
+      // Second signal: something in shutdown is hung — force out so Ctrl-C works.
+      console.error(`[gateway] ${signal} again, forcing exit`);
+      process.exit(1);
+    }
     stopping = true;
     console.log(`[gateway] ${signal} received, shutting down`);
     void gateway

@@ -145,7 +145,7 @@ export function loadConfig(filePath: string): GatewayConfig {
     downstreams[name] = entry;
   }
 
-  const port = typeof root.port === "number" && Number.isInteger(root.port) && root.port >= 0 ? root.port : DEFAULT_PORT;
+  const port = typeof root.port === "number" && Number.isInteger(root.port) && root.port >= 0 && root.port <= 65535 ? root.port : DEFAULT_PORT;
   const host = typeof root.host === "string" && root.host.length > 0 ? root.host : DEFAULT_HOST;
 
   return { port, host, downstreams, invalid };

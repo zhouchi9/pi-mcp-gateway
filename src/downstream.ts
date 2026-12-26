@@ -67,13 +67,15 @@ export class DownstreamConnection {
   }
 
   async callTool(toolName: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> {
-    if (!this.client) {
+    // Capture once: onclose may null this.client between the check and the use.
+    const client = this.client;
+    if (!client) {
       throw new Error(`downstream ${this.name} is not connected`);
     }
     // SAFETY: CompatibilityCallToolResult includes CallToolResult; the other
     // union variant (structured toolResult) never occurs for classic servers,
     // and the aggregator passes the result through opaquely.
-    return (await this.client.callTool(
+    return (await client.callTool(
       { name: toolName, arguments: args ?? {} },
       CompatibilityCallToolResultSchema,
       { timeout: (this.entry.timeout ?? 60) * 1000, resetTimeoutOnProgress: true },
@@ -137,7 +139,14 @@ export class DownstreamConnection {
       this.lastError = error.message;
     };
     client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-      void this.refreshTools().then(() => this.onToolsChanged?.());
+      // Swallow rejections here: the SDK only catches what this handler RETURNS,
+      // so a dying downstream during refreshTools would otherwise become an
+      // unhandled rejection and kill the whole gateway process.
+      void this.refreshTools()
+        .then(() => this.onToolsChanged?.())
+        .catch((err: unknown) => {
+          this.lastError = (err as Error).message;
+        });
     });
 
     try {
@@ -151,6 +160,15 @@ export class DownstreamConnection {
       return;
     }
 
+    // close() may have been called while the connect was in flight (reconnect
+    // timer firing during shutdown): the freshly-spawned child would otherwise
+    // outlive the gateway forever.
+    if (this.closing) {
+      this.client = undefined;
+      void client.close().catch(() => {});
+      return;
+    }
+
     this.client = client;
     this.reconnectDelayMs = RECONNECT_BASE_MS;
     try {
@@ -160,6 +178,10 @@ export class DownstreamConnection {
     }
     this.setStatus("connected", undefined);
     this.lastError = undefined;
+    // Reconnect success: the tool set may have changed while we were down, and
+    // no list_changed notification will fire for changes made while offline —
+    // rebuild the aggregator's map now.
+    this.onToolsChanged?.();
   }
 
   private async refreshTools(): Promise<void> {

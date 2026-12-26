@@ -10,15 +10,11 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import type { AggregatedTool, Aggregator } from "./aggregate.js";
 
-/** The wire shape of a tool as seen by pi: aggregator internals stripped. */
+/** The wire shape of a tool as seen by pi: aggregator internals stripped, everything else (title, annotations, outputSchema…) passed through. */
 function wireTool(tv: AggregatedTool): Record<string, unknown> {
-  const out: Record<string, unknown> = {
-    name: tv.prefixedName,
-    description: tv.description,
-    inputSchema: tv.inputSchema,
-  };
-  if (tv.outputSchema !== undefined) out.outputSchema = tv.outputSchema;
-  return out;
+  const { downstream: _d, originalName: _o, ...tool } = tv;
+  tool.name = tv.prefixedName;
+  return tool;
 }
 
 interface Session {
@@ -48,6 +44,7 @@ export class UpstreamServer {
   private readonly healthFn: () => unknown;
   private readonly serverInfo: { name: string; version: string };
   private readonly sessions = new Map<string, Session>();
+  private boundPort?: number;
   private readonly httpServer = createServer((req, res) => {
     void this.handle(req, res).catch((err: unknown) => {
       console.error("[gateway] request handling failed:", err);
@@ -72,9 +69,18 @@ export class UpstreamServer {
       this.httpServer.once("error", reject);
       this.httpServer.listen(port, host, () => {
         const addr = this.httpServer.address() as AddressInfo;
+        this.boundPort = addr.port;
         resolve(addr.port);
       });
     });
+  }
+
+  /** Host header allowlist: our bound endpoint on loopback aliases (full-string match; Host must carry the port). */
+  private isAllowedHost(host: string | string[] | undefined): boolean {
+    if (typeof host !== "string" || this.boundPort === undefined) return false;
+    const lower = host.toLowerCase();
+    const p = this.boundPort;
+    return lower === `127.0.0.1:${p}` || lower === `localhost:${p}` || lower === `[::1]:${p}` || lower === `::1:${p}`;
   }
 
   /** Close every client session and the HTTP listener. Idempotent-safe to call once. */
@@ -104,6 +110,15 @@ export class UpstreamServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // DNS-rebinding shield: the gateway has no auth by design, so any browser
+    // page that can hit it via a rebound hostname could drive every downstream
+    // tool. Only accept Host headers naming our own bound endpoint.
+    if (!this.isAllowedHost(headerValue(req, "host"))) {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "unrecognized Host header" }));
+      return;
+    }
+
     const url = new URL(req.url ?? "/", "http://localhost");
 
     if (url.pathname === "/health") {

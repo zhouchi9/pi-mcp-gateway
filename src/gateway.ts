@@ -44,27 +44,34 @@ export class Gateway {
     }
     await Promise.all(this.conns.map((conn) => settleConnected(conn)));
 
-    const aggregator = new Aggregator(this.conns);
-    await aggregator.refresh();
-    this.aggregator = aggregator;
+    try {
+      const aggregator = new Aggregator(this.conns);
+      await aggregator.refresh();
+      this.aggregator = aggregator;
 
-    const upstream = new UpstreamServer({
-      aggregator,
-      health: () =>
-        buildHealth({
-          version: PACKAGE_VERSION,
-          startedAt: this.startedAt,
-          downstreams: this.conns,
-          invalid: this.config.invalid,
-          conflicts: aggregator.conflicts,
-          toolCount: aggregator.listTools().length,
-        }),
-    });
-    // Rebuilds fan out to connected pi clients as list_changed notifications.
-    aggregator.onToolsChanged = () => upstream.notifyToolsChanged();
-    const port = await upstream.start(this.config.host, this.config.port);
-    this.upstream = upstream;
-    return { port, url: `http://${this.config.host}:${port}/mcp` };
+      const upstream = new UpstreamServer({
+        aggregator,
+        health: () =>
+          buildHealth({
+            version: PACKAGE_VERSION,
+            startedAt: this.startedAt,
+            downstreams: this.conns,
+            invalid: this.config.invalid,
+            conflicts: aggregator.conflicts,
+            toolCount: aggregator.listTools().length,
+          }),
+      });
+      // Rebuilds fan out to connected pi clients as list_changed notifications.
+      aggregator.onToolsChanged = () => upstream.notifyToolsChanged();
+      const port = await upstream.start(this.config.host, this.config.port);
+      this.upstream = upstream;
+      return { port, url: `http://${this.config.host}:${port}/mcp` };
+    } catch (err) {
+      // A failed start (e.g. port already in use) must not leave live
+      // downstream connections with reconnect timers behind.
+      await Promise.all(this.conns.splice(0).map((conn) => conn.close()));
+      throw err;
+    }
   }
 
   async stop(): Promise<void> {

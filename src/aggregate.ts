@@ -67,7 +67,13 @@ export class Aggregator {
     if (entry.conn.status !== "connected") {
       return errorResult(`Downstream ${entry.conn.name} unavailable: ${entry.conn.lastError ?? "not connected"}`);
     }
-    return entry.conn.callTool(entry.originalName, args);
+    try {
+      return await entry.conn.callTool(entry.originalName, args);
+    } catch (err) {
+      // A downstream dying between the status check and the call must surface
+      // as a readable tool error, never as a JSON-RPC protocol error to pi.
+      return errorResult(`Tool call failed: ${(err as Error).message}`);
+    }
   }
 
   private async rebuildAndNotify(): Promise<void> {
